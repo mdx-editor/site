@@ -4,6 +4,7 @@ import { readFileSync } from 'fs'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import * as Mdast from 'mdast'
 import NavGroup from './NavGroup'
+import { apiSlug } from './apiSlug'
 
 interface NavLink {
   label: string
@@ -35,7 +36,7 @@ function getNav(): NavGroup[] {
         const link = (item.children[0] as Mdast.Paragraph).children[0] as Mdast.Link
         return {
           label: (link.children[0] as Mdast.Text).value,
-          location: `/editor/api/${link.url.replace('.md', '').replace('README', '')}`,
+          location: `/editor/api/${apiSlug(link.url)}`,
         }
       }),
     })

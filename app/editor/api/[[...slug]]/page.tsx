@@ -6,8 +6,9 @@ import rehypeRewrite from 'rehype-rewrite'
 import { Root, RootContent } from 'hast'
 import remarkGfm from 'remark-gfm'
 import * as fs from 'fs'
-import * as path from 'path'
+import { posix as path } from 'path'
 import classNames from 'classnames'
+import { apiSlug } from '../apiSlug'
 
 interface SlugParam {
   slug: string[]
@@ -26,7 +27,7 @@ export function generateStaticParams() {
       if (stat.isDirectory()) {
         readFilesRecursively(entryPath)
       } else if (stat.isFile() && path.extname(entryPath) === '.md') {
-        const slugParts = entryPath.replace('api-ref/', '').replace('.md', '').replace('README', '').split('/')
+        const slugParts = apiSlug(path.relative('api-ref', entryPath)).split('/')
 
         files.push({
           slug: slugParts,
@@ -41,7 +42,7 @@ export function generateStaticParams() {
 }
 
 interface PageParams {
-  slug: string[]
+  slug?: string[]
 }
 
 export function generateMetadata({ params }: { params: PageParams }) {
@@ -58,15 +59,12 @@ export function generateMetadata({ params }: { params: PageParams }) {
 }
 
 export default function Page({ params }: { params: PageParams }) {
-  let slug = params.slug
-  if (!slug) {
-    slug = ['README']
-  }
-
-  const pageContent = fs.readFileSync(`./api-ref/${decodeURIComponent(slug.join('/'))}.md`, 'utf-8')
+  const slug = decodeURIComponent(params.slug?.join('/') ?? '')
+  const file = fs.existsSync(`./api-ref/${slug}.md`) ? `${slug}.md` : path.join(slug, 'README.md')
+  const pageContent = fs.readFileSync(`./api-ref/${file}`, 'utf-8')
 
   return (
-    <div className={classNames({ homepage: slug[0] === 'README' })}>
+    <div className={classNames({ homepage: !slug })}>
       <MDXRemote
         source={pageContent}
         options={{
@@ -80,15 +78,12 @@ export default function Page({ params }: { params: PageParams }) {
                 {
                   selector: 'a',
                   rewrite(node: Root | RootContent) {
-                    if (node.type == 'element' && node.tagName === 'a') {
-                      let href = node.properties!.href as string
-                      href = href.replace(/\.md/, '').replace('README.md', '')
-
-                      // relative links are ok
-                      if (!href.startsWith('..')) {
-                        href = `/editor/api/${href}`
+                    if (node.type === 'element' && typeof node.properties?.href === 'string') {
+                      const [target, fragment] = node.properties.href.split('#')
+                      if (target.endsWith('.md') && !/^(?:\w+:|\/)/.test(target)) {
+                        const destination = apiSlug(path.join(path.dirname(file), target))
+                        node.properties.href = `/editor/api/${destination}${fragment ? '#' + fragment : ''}`
                       }
-                      node.properties!.href = href
                     }
                   },
                 },
